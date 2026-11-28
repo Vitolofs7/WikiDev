@@ -78,6 +78,12 @@ Momento 5: paso_2() termina        → pila: [__main__, paso_1]
 Momento 6: paso_1() termina        → pila: [__main__]
 ```
 
+### Visualizador interactivo de la pila (recursividad)
+
+En una función recursiva como `factorial(4)` se ve con total claridad cómo Python apila un marco nuevo en cada llamada y los va resolviendo en orden inverso (LIFO) al regresar del caso base:
+
+<StepVisualizer preset="call-stack" />
+
 <CodeRunner language="python" title="Inspeccionar la pila con inspect" initialCode={`import inspect
 
 def funcion_c():
