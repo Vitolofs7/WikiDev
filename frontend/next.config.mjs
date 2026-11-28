@@ -30,10 +30,27 @@ const cspDirectives = [
   `img-src 'self' data: blob: ${apiOrigins}`,
   "font-src 'self' data:",
   `connect-src 'self' ${apiOrigins}${isProd ? "" : " ws://localhost:3000 ws://127.0.0.1:3000"}`,
+  "worker-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
+].join("; ");
+
+// CSP aislada para el Web Worker de JavaScript: sin red (connect-src 'none')
+// y con eval confinado únicamente dentro del worker, nunca en el documento principal.
+const jsWorkerCsp = [
+  "default-src 'none'",
+  "script-src 'self' 'unsafe-eval'",
+  "connect-src 'none'",
+].join("; ");
+
+// CSP aislada para el Web Worker de Pyodide (WASM): solo puede descargar
+// el runtime y paquetes desde cdn.jsdelivr.net, nunca acceder a /api/*.
+const pyodideWorkerCsp = [
+  "default-src 'none'",
+  "script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://cdn.jsdelivr.net",
+  "connect-src https://cdn.jsdelivr.net",
 ].join("; ");
 
 const securityHeaders = [
@@ -62,8 +79,22 @@ const nextConfig = {
   async headers() {
     return [
       {
-        source: "/:path*",
+        source: "/((?!workers/).*)",
         headers: securityHeaders,
+      },
+      {
+        source: "/workers/js-runner.worker.js",
+        headers: [
+          { key: "Content-Security-Policy", value: jsWorkerCsp },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      },
+      {
+        source: "/workers/pyodide-runner.worker.js",
+        headers: [
+          { key: "Content-Security-Policy", value: pyodideWorkerCsp },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
       },
     ];
   },

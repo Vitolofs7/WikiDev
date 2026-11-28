@@ -4,10 +4,16 @@ import type { ExecutionResult } from "../services/execution.service";
 interface CodeOutputProps {
   result: ExecutionResult | null;
   isRunning: boolean;
+  statusMessage?: string | null;
   error: string | null;
 }
 
-export function CodeOutput({ result, isRunning, error }: CodeOutputProps) {
+export function CodeOutput({
+  result,
+  isRunning,
+  statusMessage,
+  error,
+}: CodeOutputProps) {
   if (isRunning) {
     return (
       <div className="flex items-center gap-3 p-5">
@@ -21,7 +27,7 @@ export function CodeOutput({ result, isRunning, error }: CodeOutputProps) {
           ))}
         </div>
         <span className="font-mono text-sm text-(--text-muted)">
-          Ejecutando…
+          {statusMessage ?? "Ejecutando…"}
         </span>
       </div>
     );
@@ -48,41 +54,63 @@ export function CodeOutput({ result, isRunning, error }: CodeOutputProps) {
     );
   }
 
+  const engineLabel =
+    result.engine === "server"
+      ? "Servidor"
+      : result.engine === "browser"
+        ? "Navegador"
+        : null;
+
   return (
     <div className="p-5">
-      {result.stdout && (
-        <div className="flex items-start gap-3">
-          <CheckCircle2
-            className="mt-0.5 h-4 w-4 shrink-0 text-(--success)"
-            aria-hidden="true"
-          />
-          <pre
-            className="whitespace-pre-wrap font-mono text-sm leading-relaxed text-(--success)"
-            data-code-output="stdout"
-          >
-            {result.stdout}
-          </pre>
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          {result.stdout && (
+            <div className="flex items-start gap-3">
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-(--success)"
+                aria-hidden="true"
+              />
+              <pre
+                className="whitespace-pre-wrap font-mono text-sm leading-relaxed text-(--success)"
+                data-code-output="stdout"
+              >
+                {result.stdout}
+              </pre>
+            </div>
+          )}
+          {result.stderr && (
+            <div className="mt-2 flex items-start gap-3 first:mt-0">
+              <XCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-(--error)"
+                aria-hidden="true"
+              />
+              <pre
+                className="whitespace-pre-wrap font-mono text-sm leading-relaxed text-(--error)"
+                data-code-output="stderr"
+              >
+                {result.stderr}
+              </pre>
+            </div>
+          )}
+          {!result.stdout && !result.stderr && (
+            <span className="font-mono text-sm text-(--text-muted)">
+              (sin salida)
+            </span>
+          )}
         </div>
-      )}
-      {result.stderr && (
-        <div className="mt-2 flex items-start gap-3">
-          <XCircle
-            className="mt-0.5 h-4 w-4 shrink-0 text-(--error)"
-            aria-hidden="true"
-          />
-          <pre
-            className="whitespace-pre-wrap font-mono text-sm leading-relaxed text-(--error)"
-            data-code-output="stderr"
-          >
-            {result.stderr}
-          </pre>
-        </div>
-      )}
-      {!result.stdout && !result.stderr && (
-        <span className="font-mono text-sm text-(--text-muted)">
-          (sin salida)
-        </span>
-      )}
+
+        {(engineLabel || result.durationMs !== undefined) && (
+          <span className="shrink-0 rounded-md border border-(--border) bg-(--bg-2) px-2 py-0.5 font-mono text-[11px] tabular-nums text-(--text-muted)">
+            {[
+              engineLabel,
+              result.durationMs !== undefined ? `${result.durationMs} ms` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

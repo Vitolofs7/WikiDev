@@ -8,8 +8,11 @@ import {
   Check,
   Terminal,
   BookmarkPlus,
+  Cpu,
+  Server,
 } from "lucide-react";
 import { useCodeExecution } from "../hooks/useCodeExecution";
+import type { ExecutionEngine } from "../services/execution.service";
 import { CodeOutput } from "./CodeOutput";
 import { TOKEN_CLASSES, tokenizeCode } from "../utils/syntax-highlight";
 import { cn } from "@/shared/utils/cn";
@@ -30,7 +33,7 @@ const LANGUAGE_CONFIG = {
 };
 
 const EDITOR_METRICS =
-  "font-mono text-sm leading-6 sm:text-[15px] sm:leading-[1.625rem] py-4 pr-5 pl-3.5 whitespace-pre";
+  "font-mono text-sm leading-6 sm:text-[15px] sm:leading-[1.625rem] pt-4 pb-6 pr-5 pl-3.5 whitespace-pre";
 
 export function CodeRunner({
   initialCode,
@@ -40,11 +43,13 @@ export function CodeRunner({
 }: CodeRunnerProps) {
   const [code, setCode] = useState(initialCode.trim());
   const [stdinValue, setStdinValue] = useState("");
+  const [engine, setEngine] = useState<ExecutionEngine>("browser");
   const [copied, setCopied] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
   const [savedNote, setSavedNote] = useState(false);
   const [saveNoteError, setSaveNoteError] = useState<string | null>(null);
-  const { result, isRunning, error, execute, reset } = useCodeExecution();
+  const { result, isRunning, statusMessage, error, execute, reset } =
+    useCodeExecution();
   const { user, openAuthModal } = useAuth();
   const docCtx = useDocContext();
   const preRef = useRef<HTMLPreElement>(null);
@@ -56,11 +61,16 @@ export function CodeRunner({
   const visibleRows = Math.min(Math.max(lineCount + 1, 6), 22);
 
   const handleRun = () => {
-    if (!user) {
+    if (engine === "server" && !user) {
       openAuthModal("login");
       return;
     }
-    execute({ language, code, stdin: hasStdin ? stdinValue : undefined });
+    execute({
+      language,
+      code,
+      stdin: hasStdin ? stdinValue : undefined,
+      engine,
+    });
   };
 
   const handleReset = () => {
@@ -149,34 +159,77 @@ export function CodeRunner({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={handleCopy}
-          aria-label={copied ? "Código copiado" : "Copiar código"}
-          title="Copiar código"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-(--text-muted) transition-colors hover:bg-(--bg-3) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-light)"
-        >
-          {copied ? (
-            <Check className="h-3.5 w-3.5 text-(--success)" aria-hidden="true" />
-          ) : (
-            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <div
+            role="group"
+            aria-label="Entorno de ejecución"
+            className="flex items-center rounded-lg border border-(--border) bg-(--bg) p-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => setEngine("browser")}
+              aria-pressed={engine === "browser"}
+              title={
+                language === "python"
+                  ? "Ejecutar Python en el navegador con Pyodide (WebAssembly), sin sesión ni backend"
+                  : "Ejecutar JavaScript en un Web Worker aislado del navegador"
+              }
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--accent-light)",
+                engine === "browser"
+                  ? "bg-(--accent-soft) text-(--accent-light)"
+                  : "text-(--text-muted) hover:text-(--text)",
+              )}
+            >
+              <Cpu className="h-3 w-3" aria-hidden="true" />
+              Navegador
+            </button>
+            <button
+              type="button"
+              onClick={() => setEngine("server")}
+              aria-pressed={engine === "server"}
+              title="Ejecutar en el backend (requiere sesión iniciada)"
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--accent-light)",
+                engine === "server"
+                  ? "bg-(--accent-soft) text-(--accent-light)"
+                  : "text-(--text-muted) hover:text-(--text)",
+              )}
+            >
+              <Server className="h-3 w-3" aria-hidden="true" />
+              Servidor
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleCopy}
+            aria-label={copied ? "Código copiado" : "Copiar código"}
+            title="Copiar código"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-(--text-muted) transition-colors hover:bg-(--bg-3) hover:text-(--text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-light)"
+          >
+            {copied ? (
+              <Check className="h-3.5 w-3.5 text-(--success)" aria-hidden="true" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Syntax-highlighted editor with synchronized line-number gutter */}
-      <div className="flex bg-(--bg-code)">
+      <div className="relative bg-(--bg-code) pl-12">
         <div
           ref={gutterRef}
           aria-hidden="true"
-          className="select-none overflow-hidden border-r border-(--border) py-4 pl-3 pr-3 text-right font-mono text-xs leading-6 tabular-nums text-[#4c5e75] sm:text-[13px] sm:leading-[1.625rem]"
+          className="pointer-events-none absolute inset-y-0 left-0 w-12 select-none overflow-hidden border-r border-(--border) pt-4 pb-6 pr-3 text-right font-mono text-xs leading-6 tabular-nums text-[#4c5e75] sm:text-[13px] sm:leading-[1.625rem]"
         >
           {Array.from({ length: lineCount }, (_, i) => (
             <div key={i}>{i + 1}</div>
           ))}
         </div>
 
-        <div className="relative min-w-0 flex-1 overflow-hidden">
+        <div className="relative min-w-0 overflow-hidden">
           <pre
             ref={preRef}
             data-code-highlight
@@ -330,7 +383,12 @@ export function CodeRunner({
         aria-live="polite"
         className="min-h-13 border-t border-(--border) bg-(--bg-code)"
       >
-        <CodeOutput result={result} isRunning={isRunning} error={error} />
+        <CodeOutput
+          result={result}
+          isRunning={isRunning}
+          statusMessage={statusMessage}
+          error={error}
+        />
       </div>
     </div>
   );
