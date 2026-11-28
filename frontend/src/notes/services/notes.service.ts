@@ -19,6 +19,7 @@ export interface Note {
   title: string;
   content: string;
   doc_slug?: string | null;
+  is_pinned?: boolean;
   created_at: string;
   updated_at: string;
   images: NoteImage[];
@@ -70,7 +71,12 @@ export const notesApi = {
 
   update: async (
     id: number,
-    data: { title?: string; content?: string; doc_slug?: string | null },
+    data: {
+      title?: string;
+      content?: string;
+      doc_slug?: string | null;
+      is_pinned?: boolean;
+    },
   ): Promise<Note> => {
     const res = await fetch(
       `${notesBase()}/${encodeURIComponent(String(id))}`,

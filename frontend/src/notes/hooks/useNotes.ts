@@ -34,16 +34,25 @@ export function useNotes(enabled = true) {
     return () => clearTimeout(timer);
   }, [fetchNotes, enabled]);
 
-  const createNote = async (title: string) => {
+  const createNote = async (
+    title: string,
+    content = "",
+    docSlug?: string | null,
+  ) => {
     setError(null);
-    const note = await notesApi.create(title);
+    const note = await notesApi.create(title, content, docSlug);
     setNotes((prev) => [note, ...prev]);
     return note;
   };
 
   const updateNote = async (
     id: number,
-    data: { title?: string; content?: string },
+    data: {
+      title?: string;
+      content?: string;
+      doc_slug?: string | null;
+      is_pinned?: boolean;
+    },
   ) => {
     setError(null);
     const updated = await notesApi.update(id, data);

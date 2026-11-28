@@ -31,6 +31,7 @@ class NoteCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
     content: str = Field(default="", max_length=100_000)
     doc_slug: Optional[str] = Field(default=None, max_length=255)
+    is_pinned: bool = False
 
     @field_validator("doc_slug")
     @classmethod
@@ -42,6 +43,7 @@ class NoteUpdate(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1, max_length=200)
     content: Optional[str] = Field(default=None, max_length=100_000)
     doc_slug: Optional[str] = Field(default=None, max_length=255)
+    is_pinned: Optional[bool] = None
 
     @field_validator("doc_slug")
     @classmethod
@@ -54,6 +56,7 @@ class NoteOut(BaseModel):
     title: str
     content: str
     doc_slug: Optional[str] = None
+    is_pinned: bool = False
     created_at: datetime
     updated_at: datetime
     images: list[NoteImageOut] = []
