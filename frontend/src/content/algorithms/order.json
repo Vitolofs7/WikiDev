@@ -2,5 +2,9 @@
   "sorting": {
     "order": 1,
     "title": "Algoritmos de ordenamiento"
+  },
+  "binary-search": {
+    "order": 2,
+    "title": "Búsqueda binaria"
   }
 }

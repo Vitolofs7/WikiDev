@@ -15,6 +15,7 @@ import {
   StickyNote,
 } from "lucide-react";
 import { Callout } from "@/documentation/components/Callout";
+import { StepVisualizer } from "@/documentation/components/StepVisualizer";
 import { downloadPdf } from "@/documentation/utils/pdf-export";
 import { ReadingProgress } from "@/documentation/components/ReadingProgress";
 import { DocBreadcrumbs } from "@/documentation/components/DocBreadcrumbs";
@@ -30,7 +31,7 @@ import {
 
 import "@/documentation/styles/prose-docs.css";
 
-const components = { CodeRunner, Callout };
+const components = { CodeRunner, Callout, StepVisualizer };
 
 interface Props {
   docKey: string;

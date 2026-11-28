@@ -1,0 +1,48 @@
+# Búsqueda binaria — O(log n)
+
+La **búsqueda binaria** encuentra un elemento en una lista **ordenada** descartando la mitad del espacio de búsqueda en cada comparación. Mientras una búsqueda lineal puede revisar hasta `n` elementos, la búsqueda binaria necesita como máximo `⌈log₂(n)⌉` pasos.
+
+## Cómo funciona paso a paso
+
+Se mantienen dos punteros, `izq` y `der`, que delimitan el rango activo. En cada iteración se inspecciona el índice central `mid = (izq + der) // 2` y se ajusta uno de los extremos según la comparación con el objetivo:
+
+<StepVisualizer preset="binary-search" />
+
+<Callout type="error-comun" title="Precondición imprescindible">
+La búsqueda binaria solo garantiza un resultado correcto si la lista está **previamente ordenada**. Si los datos están desordenados, los descartes de mitades pierden elementos válidos.
+</Callout>
+
+## Implementación en Python
+
+<CodeRunner
+  language="python"
+  title="Búsqueda binaria iterativa"
+  initialCode={`def busqueda_binaria(arr, objetivo):
+    izq, der = 0, len(arr) - 1
+    while izq <= der:
+        mid = (izq + der) // 2
+        if arr[mid] == objetivo:
+            return mid
+        if arr[mid] < objetivo:
+            izq = mid + 1
+        else:
+            der = mid - 1
+    return -1
+
+numeros = [4, 8, 15, 16, 23, 42, 56, 72]
+for objetivo in (23, 4, 50):
+    pos = busqueda_binaria(numeros, objetivo)
+    print(f"Buscar {objetivo:2d} -> índice {pos}")`}
+/>
+
+## Complejidad y cuándo usarla
+
+| Operación | Complejidad | Nota |
+| :--- | :--- | :--- |
+| Tiempo (mejor caso) | `O(1)` | El objetivo está justo en el primer `mid` |
+| Tiempo (caso promedio y peor) | `O(log n)` | 1 000 000 elementos ≈ 20 comparaciones |
+| Espacio (iterativa) | `O(1)` | Solo usa tres enteros: `izq`, `der` y `mid` |
+
+<Callout type="pro-tip" title="Módulo bisect en la biblioteca estándar">
+En Python de producción no hace falta reescribir la búsqueda binaria: el módulo estándar `bisect` (`bisect_left`, `bisect_right`) está implementado en C y evita errores típicos de borde (`off-by-one`).
+</Callout>
