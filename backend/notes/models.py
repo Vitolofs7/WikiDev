@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 from shared.db_base import Base
 
@@ -17,6 +17,7 @@ class Note(Base):
     title = Column(String(200), nullable=False)
     content = Column(Text, default="", nullable=False)
     doc_slug = Column(String(255), nullable=True, index=True)
+    is_pinned = Column(Boolean, default=False, nullable=False, index=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at = Column(
         DateTime(timezone=True),

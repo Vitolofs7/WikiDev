@@ -37,6 +37,9 @@ def _ensure_legacy_notes_columns() -> None:
         if "doc_slug" not in columns:
             conn.execute(text("ALTER TABLE notes ADD COLUMN doc_slug VARCHAR(255)"))
             conn.execute(text("CREATE INDEX IF NOT EXISTS ix_notes_doc_slug ON notes (doc_slug)"))
+        if "is_pinned" not in columns:
+            conn.execute(text("ALTER TABLE notes ADD COLUMN is_pinned BOOLEAN NOT NULL DEFAULT 0"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_notes_is_pinned ON notes (is_pinned)"))
 
 
 def init_db() -> None:

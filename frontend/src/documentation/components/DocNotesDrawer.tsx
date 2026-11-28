@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ArrowUpRight,
+  Code2,
   GripHorizontal,
   Lock,
   Plus,
@@ -15,6 +16,11 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/auth/context/AuthProvider";
 import { notesApi, type Note } from "@/notes/services/notes.service";
+import {
+  formatRelativeDate,
+  getNoteExcerpt,
+  noteHasCode,
+} from "@/notes/utils/note-formatters";
 import { cn } from "@/shared/utils/cn";
 
 interface DocNotesDrawerProps {
@@ -28,15 +34,6 @@ interface DocNotesDrawerProps {
 
 const FOCUS =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--accent-light)";
-
-function formatShortDate(iso: string) {
-  return new Date(iso).toLocaleDateString("es-ES", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 export function DocNotesDrawer({
   open,
@@ -575,28 +572,40 @@ export function DocNotesDrawer({
                 </div>
               ) : (
                 <ul className="space-y-2">
-                  {notes.map((note) => (
-                    <li key={note.id}>
-                      <button
-                        type="button"
-                        onClick={() => openEditor(note)}
-                        className={cn(
-                          "w-full rounded-xl border border-(--border) bg-(--bg) px-4 py-3 text-left transition-colors hover:border-(--border-hover) hover:bg-(--bg-3)",
-                          FOCUS,
-                        )}
-                      >
-                        <p className="truncate text-sm font-medium text-(--text)">
-                          {note.title || "Sin título"}
-                        </p>
-                        <p className="mt-1 line-clamp-2 text-xs leading-5 text-(--text-muted)">
-                          {note.content.trim() || "Sin contenido"}
-                        </p>
-                        <p className="mt-2 text-[11px] tabular-nums text-(--text-muted)">
-                          {formatShortDate(note.updated_at)}
-                        </p>
-                      </button>
-                    </li>
-                  ))}
+                  {notes.map((note) => {
+                    const excerpt = getNoteExcerpt(note.content, 110);
+                    const hasCode = noteHasCode(note.content);
+                    return (
+                      <li key={note.id}>
+                        <button
+                          type="button"
+                          onClick={() => openEditor(note)}
+                          className={cn(
+                            "w-full rounded-xl border border-(--border) bg-(--bg) px-4 py-3 text-left transition-colors hover:border-(--border-hover) hover:bg-(--bg-3)",
+                            FOCUS,
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate text-sm font-medium text-(--text)">
+                              {note.title || "Sin título"}
+                            </p>
+                            {hasCode && (
+                              <Code2
+                                className="h-3.5 w-3.5 shrink-0 text-(--text-muted)"
+                                aria-label="Contiene código"
+                              />
+                            )}
+                          </div>
+                          <p className="mt-1 line-clamp-2 text-xs leading-5 text-(--text-muted)">
+                            {excerpt || "Sin contenido"}
+                          </p>
+                          <p className="mt-2 text-[11px] tabular-nums text-(--text-muted)">
+                            {formatRelativeDate(note.updated_at)}
+                          </p>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
@@ -606,14 +615,16 @@ export function DocNotesDrawer({
         {/* Footer */}
         <div className="border-t border-(--border) p-4">
           <Link
-            href="/notes"
+            href={activeNote ? `/notes?note=${activeNote.id}` : "/notes"}
             onClick={handleClose}
             className={cn(
               "flex w-full items-center justify-center gap-1.5 rounded-lg border border-(--border) bg-(--bg) px-4 py-2 text-xs font-medium text-(--text-secondary) transition-colors hover:border-(--border-hover) hover:text-(--text)",
               FOCUS,
             )}
           >
-            Abrir cuaderno completo
+            {activeNote
+              ? "Abrir esta nota en el editor completo"
+              : "Abrir cuaderno completo"}
             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>

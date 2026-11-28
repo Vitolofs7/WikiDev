@@ -634,3 +634,36 @@ def test_contextual_notes_doc_slug_filtering_validation_and_isolation(test_env):
     assert unlinked.status_code == 200
     assert unlinked.json()["doc_slug"] is None
     assert client_a.get("/api/notes/", params={"doc_slug": slug}).json() == []
+
+
+def test_note_pinning_ordering_and_isolation(test_env):
+    client = _new_client()
+    auth = _register_user(client, "pinner", "pinner@example.com")
+    csrf = auth["csrf_token"]
+
+    n1 = client.post(
+        "/api/notes/",
+        headers={"X-CSRF-Token": csrf},
+        json={"title": "Primera", "content": "A"},
+    ).json()
+    n2 = client.post(
+        "/api/notes/",
+        headers={"X-CSRF-Token": csrf},
+        json={"title": "Segunda", "content": "B"},
+    ).json()
+
+    assert n1["is_pinned"] is False
+    assert n2["is_pinned"] is False
+
+    # Fijar la primera nota la coloca por delante de la segunda
+    pinned = client.put(
+        f"/api/notes/{n1['id']}",
+        headers={"X-CSRF-Token": csrf},
+        json={"is_pinned": True},
+    )
+    assert pinned.status_code == 200
+    assert pinned.json()["is_pinned"] is True
+
+    ordered = client.get("/api/notes/").json()
+    assert ordered[0]["id"] == n1["id"]
+    assert ordered[1]["id"] == n2["id"]

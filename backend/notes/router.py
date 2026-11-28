@@ -113,7 +113,7 @@ def get_notes(
             | Note.content.ilike(pattern, escape="\\")
         )
     return (
-        query.order_by(Note.updated_at.desc())
+        query.order_by(Note.is_pinned.desc(), Note.updated_at.desc())
         .offset(offset)
         .limit(limit)
         .all()
@@ -136,6 +136,7 @@ def create_note(
         title=note.title,
         content=note.content,
         doc_slug=note.doc_slug,
+        is_pinned=note.is_pinned,
     )
     db.add(db_note)
     db.commit()
@@ -170,7 +171,15 @@ def update_note(
         db_note.content = note.content
     if "doc_slug" in note.model_fields_set:
         db_note.doc_slug = note.doc_slug
-    db_note.updated_at = datetime.now(timezone.utc)
+    if note.is_pinned is not None:
+        db_note.is_pinned = note.is_pinned
+    # Solo actualiza updated_at si cambió contenido/título/slug, para que fijar/desfijar no altere la fecha de edición.
+    if (
+        note.title is not None
+        or note.content is not None
+        or "doc_slug" in note.model_fields_set
+    ):
+        db_note.updated_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(db_note)
     return db_note
