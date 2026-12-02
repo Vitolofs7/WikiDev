@@ -1,0 +1,12 @@
+{
+  "name": "wikidev",
+  "private": true,
+  "description": "WikiDev workspace scripts — run backend and frontend without manually activating .venv",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:backend": "node scripts/dev.mjs --backend",
+    "dev:frontend": "node scripts/dev.mjs --frontend",
+    "setup": "node scripts/dev.mjs --setup",
+    "test:backend": "node scripts/dev.mjs --test-backend"
+  }
+}
