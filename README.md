@@ -153,9 +153,28 @@ Do not commit `.env`, `.env.local`, or other files containing local environment 
 
 ## Running the Application
 
-Start both services in separate terminals.
+### Quick Start (Recommended — single command)
 
-### Backend
+From the repository root (`wikidev/`), you do **not** need to activate `.venv` manually:
+
+```bash
+# Start both backend (http://127.0.0.1:8000) and frontend (http://localhost:3000)
+npm run dev
+```
+
+Additional root shortcuts:
+
+| Command | Description |
+|---|---|
+| `npm run dev` | Start backend and frontend together in one terminal (auto-uses `backend/.venv`) |
+| `npm run dev:backend` | Start only the FastAPI backend (no manual venv activation needed) |
+| `npm run dev:frontend` | Start only the Next.js frontend |
+| `npm run setup` | Create `backend/.venv`, install dependencies, and copy `.env` templates if missing |
+| `npm run test:backend` | Run backend `pytest -v` using `backend/.venv` directly |
+
+### Manual Start (separate terminals)
+
+#### Backend
 
 From the `backend/` directory, with the virtual environment activated:
 
@@ -163,7 +182,7 @@ From the `backend/` directory, with the virtual environment activated:
 python -m uvicorn main:app --reload
 ```
 
-### Frontend
+#### Frontend
 
 From the `frontend/` directory:
 
