@@ -90,3 +90,27 @@ class AuthResponse(BaseModel):
 class RegisterPendingResponse(BaseModel):
     status: Literal["pending"] = "pending"
     message: str
+
+
+class AdminUserOut(UserOut):
+    notes_count: int
+
+
+class AdminUsersCounts(BaseModel):
+    total: int
+    pending: int
+    active: int
+    disabled: int
+
+
+class AdminUsersListResponse(BaseModel):
+    counts: AdminUsersCounts
+    users: list[AdminUserOut]
+
+
+class AdminPendingCountResponse(BaseModel):
+    pending: int
+
+
+class UserStatusUpdate(BaseModel):
+    is_active: bool

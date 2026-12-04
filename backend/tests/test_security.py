@@ -948,3 +948,226 @@ def test_legacy_users_sqlite_migration(
             assert status_val == "approved"
     finally:
         legacy_engine.dispose()
+
+
+def test_admin_users_api_approve_suspend_delete_and_guards(
+    test_env, monkeypatch: pytest.MonkeyPatch
+):
+    from datetime import timedelta
+    from auth.security import utc_now
+
+    monkeypatch.setattr(config, "ADMIN_USERNAME", "rootadmin")
+    monkeypatch.setattr(config, "ADMIN_EMAIL", "")
+
+    # Unauthenticated requests to /api/admin/users* -> 401
+    anon_client = _new_client()
+    assert anon_client.get("/api/admin/users").status_code == 401
+    assert anon_client.get("/api/admin/users/pending-count").status_code == 401
+
+    admin_client = _new_client()
+    admin_auth = _register_user(admin_client, "rootadmin", "root@example.com")
+    admin_csrf = admin_auth["csrf_token"]
+    admin_id = admin_auth["user"]["id"]
+
+    # Regular user submits access request (pending)
+    guest_client = _new_client()
+    guest_client.post(
+        "/api/auth/register",
+        json={
+            "username": "invited_user",
+            "email": "invited@example.com",
+            "password": "StrongPass!2026",
+        },
+    )
+
+    # Check pending-count and list (pending users ordered first)
+    assert admin_client.get("/api/admin/users/pending-count").json() == {"pending": 1}
+    listing = admin_client.get("/api/admin/users").json()
+    assert listing["counts"] == {"total": 2, "pending": 1, "active": 1, "disabled": 0}
+    assert listing["users"][0]["username"] == "invited_user"
+    guest_id = next(u["id"] for u in listing["users"] if u["username"] == "invited_user")
+
+    # Simulate prior lockout on pending user to verify approve clears it
+    db = test_env["session_factory"]()
+    try:
+        g = db.query(User).filter(User.id == guest_id).first()
+        g.failed_login_attempts = 4
+        g.locked_until = utc_now() + timedelta(minutes=15)
+        db.commit()
+    finally:
+        db.close()
+
+    # Non-existent user -> 404
+    assert (
+        admin_client.post(
+            "/api/admin/users/99999/approve",
+            headers={"X-CSRF-Token": admin_csrf},
+        ).status_code
+        == 404
+    )
+    assert (
+        admin_client.post(
+            "/api/admin/users/99999/status",
+            json={"is_active": False},
+            headers={"X-CSRF-Token": admin_csrf},
+        ).status_code
+        == 404
+    )
+    assert (
+        admin_client.delete(
+            "/api/admin/users/99999",
+            headers={"X-CSRF-Token": admin_csrf},
+        ).status_code
+        == 404
+    )
+
+    # Missing CSRF on admin mutation -> 403
+    assert admin_client.post(f"/api/admin/users/{guest_id}/approve").status_code == 403
+
+    # Approve guest -> can now log in, create note + image
+    approved = admin_client.post(
+        f"/api/admin/users/{guest_id}/approve",
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert approved.status_code == 200
+    assert approved.json()["approval_status"] == "approved"
+    assert approved.json()["is_active"] is True
+    assert approved.json()["notes_count"] == 0
+
+    login_res = guest_client.post(
+        "/api/auth/login",
+        json={"identifier": "invited_user", "password": "StrongPass!2026"},
+    )
+    assert login_res.status_code == 200
+    guest_csrf = login_res.json()["csrf_token"]
+
+    # Approved regular user cannot access /api/admin/users* -> 403
+    assert guest_client.get("/api/admin/users").status_code == 403
+    assert guest_client.get("/api/admin/users/pending-count").status_code == 403
+    assert (
+        guest_client.post(
+            f"/api/admin/users/{guest_id}/approve",
+            headers={"X-CSRF-Token": guest_csrf},
+        ).status_code
+        == 403
+    )
+    assert (
+        guest_client.post(
+            f"/api/admin/users/{admin_id}/status",
+            json={"is_active": False},
+            headers={"X-CSRF-Token": guest_csrf},
+        ).status_code
+        == 403
+    )
+    assert (
+        guest_client.delete(
+            f"/api/admin/users/{admin_id}",
+            headers={"X-CSRF-Token": guest_csrf},
+        ).status_code
+        == 403
+    )
+
+    # Guest uploads an image to verify physical cleanup on user deletion
+    note_id = guest_client.post(
+        "/api/notes/",
+        json={"title": "Apunte", "content": "x"},
+        headers={"X-CSRF-Token": guest_csrf},
+    ).json()["id"]
+    img_filename = guest_client.post(
+        f"/api/notes/{note_id}/images",
+        files={"file": ("pic.png", _make_png_bytes(), "image/png")},
+        headers={"X-CSRF-Token": guest_csrf},
+    ).json()["images"][0]["filename"]
+    img_path = test_env["images_dir"] / img_filename
+    assert img_path.is_file()
+
+    # Admin cannot deactivate or delete themselves -> 400
+    assert (
+        admin_client.post(
+            f"/api/admin/users/{admin_id}/status",
+            json={"is_active": False},
+            headers={"X-CSRF-Token": admin_csrf},
+        ).status_code
+        == 400
+    )
+    assert (
+        admin_client.delete(
+            f"/api/admin/users/{admin_id}",
+            headers={"X-CSRF-Token": admin_csrf},
+        ).status_code
+        == 400
+    )
+
+    # Admin deactivates guest -> active session immediately revoked (401)
+    deact = admin_client.post(
+        f"/api/admin/users/{guest_id}/status",
+        json={"is_active": False},
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert deact.status_code == 200
+    assert deact.json()["is_active"] is False
+    assert deact.json()["notes_count"] == 1
+    assert guest_client.get("/api/auth/me").status_code == 401
+    assert admin_client.get("/api/admin/users").json()["counts"] == {
+        "total": 2,
+        "pending": 0,
+        "active": 1,
+        "disabled": 1,
+    }
+
+    # Admin reactivates guest -> cleared lockout, can log in again
+    db = test_env["session_factory"]()
+    try:
+        g = db.query(User).filter(User.id == guest_id).first()
+        g.failed_login_attempts = 4
+        g.locked_until = utc_now() + timedelta(minutes=15)
+        db.commit()
+    finally:
+        db.close()
+
+    react = admin_client.post(
+        f"/api/admin/users/{guest_id}/status",
+        json={"is_active": True},
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert react.status_code == 200
+    assert react.json()["is_active"] is True
+    assert (
+        guest_client.post(
+            "/api/auth/login",
+            json={"identifier": "invited_user", "password": "StrongPass!2026"},
+        ).status_code
+        == 200
+    )
+
+    # Admin deletes guest -> DB rows + physical image file removed
+    deleted = admin_client.delete(
+        f"/api/admin/users/{guest_id}",
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert deleted.status_code == 200
+    assert deleted.json() == {"ok": True}
+    assert not img_path.exists()
+    assert guest_client.get("/api/auth/me").status_code == 401
+
+    from auth.models import UserSession
+    from notes.models import Note, NoteImage
+
+    db = test_env["session_factory"]()
+    try:
+        assert db.query(User).filter(User.id == guest_id).count() == 0
+        assert db.query(UserSession).filter(UserSession.user_id == guest_id).count() == 0
+        assert db.query(Note).filter(Note.id == note_id).count() == 0
+        assert db.query(NoteImage).filter(NoteImage.note_id == note_id).count() == 0
+    finally:
+        db.close()
+
+    final_list_res = admin_client.get("/api/admin/users")
+    assert final_list_res.headers.get("cache-control") == "no-store"
+    assert final_list_res.json()["counts"] == {
+        "total": 1,
+        "pending": 0,
+        "active": 1,
+        "disabled": 0,
+    }
+
