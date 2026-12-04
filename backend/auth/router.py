@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from auth.dependencies import get_current_session, verify_csrf, verify_origin
 from auth.models import User, UserSession
+from auth.roles import UserRole, is_configured_admin
 from auth.schemas import (
     AuthResponse,
     ChangePasswordRequest,
@@ -66,11 +67,16 @@ def register(
             detail="No fue posible completar el registro con los datos proporcionados",
         )
 
+    assigned_role = (
+        UserRole.ADMIN.value
+        if is_configured_admin(payload.username, payload.email)
+        else UserRole.USER.value
+    )
     user = User(
         username=payload.username,
         email=payload.email,
         password_hash=hash_password(payload.password),
-        role="user",
+        role=assigned_role,
         is_active=True,
     )
     db.add(user)

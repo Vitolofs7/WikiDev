@@ -10,6 +10,7 @@ import {
   StickyNote,
   BookOpen,
   LogOut,
+  ShieldCheck,
   User,
   Menu,
   X,
@@ -27,7 +28,7 @@ const FOCUS =
 export function Navbar({ compact = false }: NavbarProps) {
   const pathname = usePathname();
   const { open } = useSearchModal();
-  const { user, loading, openAuthModal, logout } = useAuth();
+  const { user, isAdmin, loading, openAuthModal, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const isDocsActive = pathname.startsWith("/docs");
@@ -109,11 +110,23 @@ export function Navbar({ compact = false }: NavbarProps) {
             {user ? (
               <>
                 <span className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-(--border) bg-(--bg-2) px-2.5 py-1.5 text-xs font-medium text-(--text-secondary)">
-                  <User
-                    aria-hidden="true"
-                    className="h-3.5 w-3.5 text-(--accent-light)"
-                  />
+                  {isAdmin ? (
+                    <ShieldCheck
+                      aria-hidden="true"
+                      className="h-3.5 w-3.5 text-(--accent-light)"
+                    />
+                  ) : (
+                    <User
+                      aria-hidden="true"
+                      className="h-3.5 w-3.5 text-(--accent-light)"
+                    />
+                  )}
                   <span className="max-w-28 truncate">{user.username}</span>
+                  {isAdmin && (
+                    <span className="rounded bg-(--accent-soft) px-1.5 py-0.5 text-[10px] font-semibold text-(--accent-light)">
+                      Admin
+                    </span>
+                  )}
                 </span>
                 <button
                   type="button"

@@ -125,6 +125,8 @@ Key backend environment variables:
 | `COOKIE_SECURE` | `false` (`true` in prod) | Require HTTPS for session and CSRF cookies |
 | `COOKIE_SAMESITE` | `lax` | `lax`, `strict`, or `none` (requires `COOKIE_SECURE=true`) |
 | `SESSION_TTL_HOURS` | `24` | Session lifetime in hours |
+| `ADMIN_USERNAME` | *(empty)* | Single username granted the `admin` role on startup/registration |
+| `ADMIN_EMAIL` | *(empty)* | Single email granted the `admin` role on startup/registration |
 | `CODE_EXECUTION_MODE` | `local_unsafe` (`disabled` in prod) | `disabled`, `docker`, or `local_unsafe` |
 | `MAX_CONCURRENT_EXECUTIONS` | `4` | Maximum concurrent code executions |
 

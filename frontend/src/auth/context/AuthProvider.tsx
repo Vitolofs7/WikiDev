@@ -12,6 +12,7 @@ import { AuthModal } from "../components/AuthModal";
 
 interface AuthContextValue {
   user: AuthUser | null;
+  isAdmin: boolean;
   loading: boolean;
   openAuthModal: (mode?: "login" | "register") => void;
   closeAuthModal: () => void;
@@ -87,10 +88,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, []);
 
+  const isAdmin = user?.role === "admin";
+
   return (
     <AuthContext.Provider
       value={{
         user,
+        isAdmin,
         loading,
         openAuthModal,
         closeAuthModal,
