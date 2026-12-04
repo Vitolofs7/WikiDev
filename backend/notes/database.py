@@ -21,6 +21,31 @@ if DATABASE_URL.startswith("sqlite"):
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
+def _ensure_legacy_users_columns() -> None:
+    """
+    Actualización no destructiva para bases de datos SQLite existentes:
+    añade approval_status e índice ix_users_approval_status a users si faltan.
+    """
+    inspector = inspect(engine)
+    if "users" not in inspector.get_table_names():
+        return
+    columns = {col["name"] for col in inspector.get_columns("users")}
+    indexes = {idx["name"] for idx in inspector.get_indexes("users")}
+    with engine.begin() as conn:
+        if "approval_status" not in columns:
+            conn.execute(
+                text(
+                    "ALTER TABLE users ADD COLUMN approval_status VARCHAR(20) NOT NULL DEFAULT 'approved'"
+                )
+            )
+        if "ix_users_approval_status" not in indexes:
+            conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_users_approval_status ON users (approval_status)"
+                )
+            )
+
+
 def _ensure_legacy_notes_columns() -> None:
     """
     Actualización no destructiva para bases de datos SQLite existentes:
@@ -49,6 +74,7 @@ def init_db() -> None:
     import notes.models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+    _ensure_legacy_users_columns()
     _ensure_legacy_notes_columns()
 
 

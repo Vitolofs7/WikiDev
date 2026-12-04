@@ -82,8 +82,27 @@ def _register_user(
         "/api/auth/register",
         json={"username": username, "email": email, "password": password},
     )
-    assert res.status_code == 201, res.text
-    return res.json()
+    assert res.status_code in (201, 202), res.text
+    if res.status_code == 201:
+        return res.json()
+
+    db_gen = app.dependency_overrides[get_db]()
+    db = next(db_gen)
+    try:
+        user = db.query(User).filter(User.username == username).first()
+        assert user is not None
+        user.approval_status = "approved"
+        user.is_active = True
+        db.commit()
+    finally:
+        db_gen.close()
+
+    login_res = client.post(
+        "/api/auth/login",
+        json={"identifier": username, "password": password},
+    )
+    assert login_res.status_code == 200, login_res.text
+    return login_res.json()
 
 
 # ---------------------------------------------------------------------------
@@ -124,24 +143,35 @@ def test_password_policy_argon2id_and_cookie_flags(test_env):
             "password": "StrongPass!2026",
         },
     )
-    assert res.status_code == 201
-
-    # Verifica atributo HttpOnly en la cookie de sesión y Cache-Control: no-store
-    set_cookies = res.headers.get_list("set-cookie")
-    session_cookie_header = next(c for c in set_cookies if c.startswith("wikidev_session="))
-    assert "httponly" in session_cookie_header.lower()
-    assert "samesite=lax" in session_cookie_header.lower()
+    assert res.status_code == 202
+    assert client.cookies.get("wikidev_session") is None
     assert res.headers.get("cache-control") == "no-store"
 
-    # Verifica almacenamiento con Argon2id (nunca texto plano)
+    # Verifica almacenamiento con Argon2id (nunca texto plano) y aprueba la cuenta
     db = test_env["session_factory"]()
     try:
         user = db.query(User).filter(User.username == "alice").first()
         assert user is not None
         assert user.password_hash.startswith("$argon2id$")
         assert "StrongPass!2026" not in user.password_hash
+        user.approval_status = "approved"
+        user.is_active = True
+        db.commit()
     finally:
         db.close()
+
+    login_res = client.post(
+        "/api/auth/login",
+        json={"identifier": "alice", "password": "StrongPass!2026"},
+    )
+    assert login_res.status_code == 200
+
+    # Verifica atributo HttpOnly en la cookie de sesión y Cache-Control: no-store
+    set_cookies = login_res.headers.get_list("set-cookie")
+    session_cookie_header = next(c for c in set_cookies if c.startswith("wikidev_session="))
+    assert "httponly" in session_cookie_header.lower()
+    assert "samesite=lax" in session_cookie_header.lower()
+    assert login_res.headers.get("cache-control") == "no-store"
 
 
 def test_anti_enumeration_lockout_and_session_revocation(test_env):
@@ -211,6 +241,21 @@ def test_session_rotation_on_login_and_inactive_user_blocked(test_env):
         db.close()
 
     assert client.get("/api/auth/me").status_code == 401
+
+    # Contraseña incorrecta en cuenta inactiva responde 401; contraseña correcta responde 403
+    bad_inactive = client.post(
+        "/api/auth/login",
+        json={"identifier": "carol", "password": "WrongPassword!1"},
+    )
+    assert bad_inactive.status_code == 401
+    assert bad_inactive.json()["detail"] == "Credenciales inválidas"
+
+    inactive_login = client.post(
+        "/api/auth/login",
+        json={"identifier": "carol", "password": "StrongPass!2026"},
+    )
+    assert inactive_login.status_code == 403
+    assert "desactivada" in inactive_login.json()["detail"].lower()
 
 
 # ---------------------------------------------------------------------------
@@ -691,8 +736,8 @@ def test_user_roles_admin_assignment_sync_and_access_control(
             "role": "admin",
         },
     )
-    assert res_user.status_code == 201
-    assert res_user.json()["user"]["role"] == UserRole.USER.value
+    assert res_user.status_code == 202
+    assert res_user.json()["status"] == "pending"
 
     # La cuenta configurada en ADMIN_USERNAME recibe automáticamente rol "admin"
     client_admin = _new_client()
@@ -704,6 +749,7 @@ def test_user_roles_admin_assignment_sync_and_access_control(
     try:
         regular = db.query(User).filter(User.username == "regular_dev").first()
         owner = db.query(User).filter(User.username == "owner").first()
+        assert regular.role == UserRole.USER.value
         regular.role = UserRole.ADMIN.value
         owner.role = UserRole.USER.value
         db.commit()
@@ -726,3 +772,145 @@ def test_user_roles_admin_assignment_sync_and_access_control(
         assert exc_info.value.status_code == 403
     finally:
         db.close()
+
+
+def test_pending_registration_and_login_guards(
+    test_env, monkeypatch: pytest.MonkeyPatch
+):
+    from auth.roles import ApprovalStatus, UserRole, sync_admin_role
+
+    monkeypatch.setattr(config, "ADMIN_USERNAME", "boss")
+    monkeypatch.setattr(config, "ADMIN_EMAIL", "")
+
+    client = _new_client()
+    # 1. Non-admin registration -> 202 pending, no session cookie
+    reg = client.post(
+        "/api/auth/register",
+        json={
+            "username": "guest1",
+            "email": "guest1@example.com",
+            "password": "StrongPass!2026",
+        },
+    )
+    assert reg.status_code == 202
+    assert reg.json()["status"] == "pending"
+    assert client.cookies.get("wikidev_session") is None
+
+    # 2. Duplicate registration against pending account -> 409
+    dup = client.post(
+        "/api/auth/register",
+        json={
+            "username": "guest1",
+            "email": "other@example.com",
+            "password": "StrongPass!2026",
+        },
+    )
+    assert dup.status_code == 409
+
+    # 3. Wrong password on pending account -> generic 401 (no state leak)
+    bad_pw = client.post(
+        "/api/auth/login",
+        json={"identifier": "guest1", "password": "WrongPassword!1"},
+    )
+    assert bad_pw.status_code == 401
+    assert bad_pw.json()["detail"] == "Credenciales inválidas"
+
+    # 4. Correct password on pending account -> 403 pending message
+    pending_login = client.post(
+        "/api/auth/login",
+        json={"identifier": "guest1", "password": "StrongPass!2026"},
+    )
+    assert pending_login.status_code == 403
+    assert "pendiente" in pending_login.json()["detail"].lower()
+
+    # 5. Configured admin registers -> 201 immediate session + approved
+    admin_client = _new_client()
+    admin_reg = admin_client.post(
+        "/api/auth/register",
+        json={
+            "username": "boss",
+            "email": "boss@example.com",
+            "password": "StrongPass!2026",
+        },
+    )
+    assert admin_reg.status_code == 201
+    assert admin_reg.json()["user"]["role"] == UserRole.ADMIN.value
+    assert admin_reg.json()["user"]["approval_status"] == ApprovalStatus.APPROVED.value
+
+    # 6. sync_admin_role promotes a pending account if configured as admin
+    monkeypatch.setattr(config, "ADMIN_USERNAME", "guest1")
+    db = test_env["session_factory"]()
+    try:
+        sync_admin_role(db)
+        promoted = db.query(User).filter(User.username == "guest1").first()
+        assert promoted.role == UserRole.ADMIN.value
+        assert promoted.approval_status == ApprovalStatus.APPROVED.value
+        assert promoted.is_active is True
+
+        # 7. Active session whose user is no longer approved is rejected with 401
+        boss_user = db.query(User).filter(User.username == "boss").first()
+        boss_user.approval_status = ApprovalStatus.PENDING.value
+        boss_user.is_active = True
+        db.commit()
+    finally:
+        db.close()
+
+    assert admin_client.get("/api/auth/me").status_code == 401
+
+
+def test_legacy_users_sqlite_migration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from sqlalchemy import inspect, text
+    import notes.database as notes_db
+
+    legacy_db_file = tmp_path / "legacy_wikidev.db"
+    legacy_engine = create_engine(
+        f"sqlite:///{legacy_db_file.as_posix()}",
+        connect_args={"check_same_thread": False},
+    )
+    try:
+        with legacy_engine.begin() as conn:
+            conn.execute(
+                text(
+                    """
+                    CREATE TABLE users (
+                        id INTEGER PRIMARY KEY,
+                        username VARCHAR(50) NOT NULL UNIQUE,
+                        email VARCHAR(255) NOT NULL UNIQUE,
+                        password_hash VARCHAR(255) NOT NULL,
+                        role VARCHAR(20) NOT NULL DEFAULT 'user',
+                        is_active BOOLEAN NOT NULL DEFAULT 1,
+                        failed_login_attempts INTEGER NOT NULL DEFAULT 0,
+                        locked_until DATETIME
+                    )
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO users (username, email, password_hash, role, is_active, failed_login_attempts)
+                    VALUES ('legacy_user', 'legacy@example.com', '$argon2id$dummy', 'user', 1, 0)
+                    """
+                )
+            )
+
+        monkeypatch.setattr(notes_db, "engine", legacy_engine)
+        notes_db.init_db()
+        # Segunda llamada para verificar idempotencia
+        notes_db.init_db()
+
+        inspector = inspect(legacy_engine)
+        col_names = {col["name"] for col in inspector.get_columns("users")}
+        idx_names = {idx["name"] for idx in inspector.get_indexes("users")}
+        assert "approval_status" in col_names
+        assert "ix_users_approval_status" in idx_names
+
+        with legacy_engine.connect() as conn:
+            status_val = conn.execute(
+                text("SELECT approval_status FROM users WHERE username = 'legacy_user'")
+            ).scalar_one()
+            assert status_val == "approved"
+    finally:
+        legacy_engine.dispose()

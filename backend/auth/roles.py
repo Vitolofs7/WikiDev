@@ -12,6 +12,11 @@ class UserRole(str, Enum):
     USER = "user"
 
 
+class ApprovalStatus(str, Enum):
+    PENDING = "pending"
+    APPROVED = "approved"
+
+
 def has_admin_config() -> bool:
     return bool(config.ADMIN_USERNAME or config.ADMIN_EMAIL)
 
@@ -56,6 +61,13 @@ def sync_admin_role(db: Session) -> None:
                 previous_role=previous_role,
                 new_role=target_role,
             )
+        if should_be_admin:
+            if user.approval_status != ApprovalStatus.APPROVED.value:
+                user.approval_status = ApprovalStatus.APPROVED.value
+                changed = True
+            if not user.is_active:
+                user.is_active = True
+                changed = True
 
     if changed:
         db.commit()
