@@ -667,3 +667,62 @@ def test_note_pinning_ordering_and_isolation(test_env):
     ordered = client.get("/api/notes/").json()
     assert ordered[0]["id"] == n1["id"]
     assert ordered[1]["id"] == n2["id"]
+
+
+def test_user_roles_admin_assignment_sync_and_access_control(
+    test_env, monkeypatch: pytest.MonkeyPatch
+):
+    from fastapi import HTTPException
+    from starlette.requests import Request
+    from auth.dependencies import require_admin
+    from auth.roles import UserRole, sync_admin_role
+
+    monkeypatch.setattr(config, "ADMIN_USERNAME", "owner")
+    monkeypatch.setattr(config, "ADMIN_EMAIL", "")
+
+    # Un usuario común siempre recibe rol "user", incluso si intenta inyectar role="admin"
+    client_user = _new_client()
+    res_user = client_user.post(
+        "/api/auth/register",
+        json={
+            "username": "regular_dev",
+            "email": "regular@example.com",
+            "password": "StrongPass!2026",
+            "role": "admin",
+        },
+    )
+    assert res_user.status_code == 201
+    assert res_user.json()["user"]["role"] == UserRole.USER.value
+
+    # La cuenta configurada en ADMIN_USERNAME recibe automáticamente rol "admin"
+    client_admin = _new_client()
+    res_admin = _register_user(client_admin, "owner", "owner@example.com")
+    assert res_admin["user"]["role"] == UserRole.ADMIN.value
+
+    # sync_admin_role degrada cualquier otro admin no autorizado y mantiene solo al configurado
+    db = test_env["session_factory"]()
+    try:
+        regular = db.query(User).filter(User.username == "regular_dev").first()
+        owner = db.query(User).filter(User.username == "owner").first()
+        regular.role = UserRole.ADMIN.value
+        owner.role = UserRole.USER.value
+        db.commit()
+
+        sync_admin_role(db)
+        db.refresh(regular)
+        db.refresh(owner)
+
+        assert owner.role == UserRole.ADMIN.value
+        assert regular.role == UserRole.USER.value
+
+        # La dependencia require_admin acepta al admin y rechaza con 403 al usuario común
+        dummy_request = Request(
+            {"type": "http", "method": "GET", "path": "/api/admin/test", "headers": []}
+        )
+        assert require_admin(request=dummy_request, current_user=owner).id == owner.id
+
+        with pytest.raises(HTTPException) as exc_info:
+            require_admin(request=dummy_request, current_user=regular)
+        assert exc_info.value.status_code == 403
+    finally:
+        db.close()

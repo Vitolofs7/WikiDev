@@ -3,6 +3,7 @@ import logging
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session, joinedload
 from auth.models import User, UserSession
+from auth.roles import UserRole
 from auth.security import ensure_utc, hash_session_token, utc_now
 from notes.database import get_db
 from shared import config
@@ -71,6 +72,36 @@ def get_current_user(
     session: UserSession = Depends(get_current_session),
 ) -> User:
     return session.user
+
+
+def require_role(*allowed_roles: UserRole):
+    """Dependencia reutilizable para restringir endpoints por rol de usuario."""
+    allowed_values = {role.value for role in allowed_roles}
+
+    def _checker(
+        request: Request,
+        current_user: User = Depends(get_current_user),
+    ) -> User:
+        if current_user.role not in allowed_values:
+            log_security_event(
+                "role_access_denied",
+                level=logging.WARNING,
+                user_id=current_user.id,
+                role=current_user.role,
+                required_roles=sorted(allowed_values),
+                ip=get_client_ip(request),
+                path=request.url.path,
+            )
+            raise HTTPException(
+                status_code=403,
+                detail="No tienes permisos para realizar esta acción",
+            )
+        return current_user
+
+    return _checker
+
+
+require_admin = require_role(UserRole.ADMIN)
 
 
 def verify_csrf(

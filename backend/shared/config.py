@@ -59,6 +59,10 @@ SESSION_TTL_HOURS = max(1, int(os.getenv("SESSION_TTL_HOURS", "24")))
 MAX_FAILED_LOGINS = max(3, int(os.getenv("MAX_FAILED_LOGINS", "5")))
 ACCOUNT_LOCKOUT_MINUTES = max(1, int(os.getenv("ACCOUNT_LOCKOUT_MINUTES", "15")))
 
+# Cuenta única con rol administrador (configurada solo en servidor vía .env)
+ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "").strip().lower()
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "").strip().lower()
+
 # Ejecución de código: deshabilitada por defecto en producción (Secure by Default)
 _default_exec_mode = "disabled" if IS_PRODUCTION else "local_unsafe"
 CODE_EXECUTION_MODE = os.getenv("CODE_EXECUTION_MODE", _default_exec_mode).strip().lower()

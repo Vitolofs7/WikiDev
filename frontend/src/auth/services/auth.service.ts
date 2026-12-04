@@ -30,11 +30,13 @@ export function getApiBaseUrl(): string {
 
 export const API_BASE_URL = RAW_API_BASE_URL;
 
+export type UserRole = "admin" | "user";
+
 export interface AuthUser {
   id: number;
   username: string;
   email: string;
-  role: string;
+  role: UserRole;
   created_at: string;
 }
 

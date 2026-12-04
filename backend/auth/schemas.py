@@ -1,6 +1,7 @@
 import re
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from auth.roles import UserRole
 
 _USERNAME_RE = re.compile(r"^[a-zA-Z0-9_-]{3,50}$")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
@@ -71,7 +72,7 @@ class UserOut(BaseModel):
     id: int
     username: str
     email: str
-    role: str
+    role: UserRole
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

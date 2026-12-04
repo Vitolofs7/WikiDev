@@ -4,9 +4,10 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from auth.roles import sync_admin_role
 from auth.router import router as auth_router
 from code_execution.router import router as execution_router
-from notes.database import init_db
+from notes.database import SessionLocal, init_db
 from notes.router import router as notes_router
 from shared import config
 from shared.logging_utils import log_security_event
@@ -14,8 +15,13 @@ from shared.logging_utils import log_security_event
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Inicializa la base de datos y recursos al arrancar la aplicación."""
+    """Inicializa la base de datos y sincroniza el rol administrador al arrancar."""
     init_db()
+    db = SessionLocal()
+    try:
+        sync_admin_role(db)
+    finally:
+        db.close()
     yield
 
 
