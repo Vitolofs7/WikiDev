@@ -32,17 +32,49 @@ export const API_BASE_URL = RAW_API_BASE_URL;
 
 export type UserRole = "admin" | "user";
 
+export type ApprovalStatus = "pending" | "approved";
+
 export interface AuthUser {
   id: number;
   username: string;
   email: string;
   role: UserRole;
+  is_active?: boolean;
+  approval_status?: ApprovalStatus;
   created_at: string;
 }
 
 export interface AuthResponse {
+  status?: "authenticated";
   user: AuthUser;
   csrf_token: string;
+}
+
+export type RegisterOutcome =
+  | { status: "authenticated"; user: AuthUser; csrf_token: string }
+  | { status: "pending"; message: string };
+
+export interface AdminUserItem {
+  id: number;
+  username: string;
+  email: string;
+  role: UserRole;
+  is_active: boolean;
+  approval_status: ApprovalStatus;
+  created_at: string;
+  notes_count: number;
+}
+
+export interface AdminUsersCounts {
+  total: number;
+  pending: number;
+  active: number;
+  disabled: number;
+}
+
+export interface AdminUsersListResponse {
+  counts: AdminUsersCounts;
+  users: AdminUserItem[];
 }
 
 export class ApiError extends Error {
@@ -92,6 +124,16 @@ export async function extractApiError(
   return new ApiError(fallback, res.status);
 }
 
+function buildCsrfHeaders(
+  extra?: Record<string, string>,
+): Record<string, string> {
+  const csrf = getCsrfToken();
+  return {
+    ...(extra ?? {}),
+    ...(csrf ? { "X-CSRF-Token": csrf } : {}),
+  };
+}
+
 export const authApi = {
   me: async (): Promise<AuthResponse | null> => {
     const res = await fetch(`${getApiBaseUrl()}/api/auth/me`, {
@@ -128,7 +170,7 @@ export const authApi = {
     username: string,
     email: string,
     password: string,
-  ): Promise<AuthResponse> => {
+  ): Promise<RegisterOutcome> => {
     const res = await fetch(`${getApiBaseUrl()}/api/auth/register`, {
       method: "POST",
       credentials: "include",
@@ -136,23 +178,115 @@ export const authApi = {
       body: JSON.stringify({ username, email, password }),
     });
     if (!res.ok) {
-      throw await extractApiError(res, "No se pudo completar el registro");
+      throw await extractApiError(
+        res,
+        "No se pudo enviar la solicitud de acceso",
+      );
     }
-    const data: AuthResponse = await res.json();
-    setCsrfToken(data.csrf_token);
-    return data;
+    const raw = (await res.json()) as
+      | RegisterOutcome
+      | { user: AuthUser; csrf_token: string };
+    if ("status" in raw && raw.status === "pending") {
+      return { status: "pending", message: raw.message };
+    }
+    const authData = raw as { user: AuthUser; csrf_token: string };
+    setCsrfToken(authData.csrf_token);
+    return {
+      status: "authenticated",
+      user: authData.user,
+      csrf_token: authData.csrf_token,
+    };
   },
 
   logout: async (): Promise<void> => {
-    const csrf = getCsrfToken();
     const res = await fetch(`${getApiBaseUrl()}/api/auth/logout`, {
       method: "POST",
       credentials: "include",
-      headers: csrf ? { "X-CSRF-Token": csrf } : {},
+      headers: buildCsrfHeaders(),
     });
     clearCsrfToken();
     if (!res.ok && res.status !== 401) {
       throw await extractApiError(res, "No se pudo cerrar la sesión");
+    }
+  },
+};
+
+export const adminUsersApi = {
+  list: async (): Promise<AdminUsersListResponse> => {
+    const res = await fetch(`${getApiBaseUrl()}/api/admin/users`, {
+      credentials: "include",
+    });
+    if (!res.ok) {
+      throw await extractApiError(res, "No se pudieron cargar los usuarios");
+    }
+    return res.json();
+  },
+
+  getPendingCount: async (): Promise<number> => {
+    const res = await fetch(
+      `${getApiBaseUrl()}/api/admin/users/pending-count`,
+      {
+        credentials: "include",
+      },
+    );
+    if (!res.ok) {
+      throw await extractApiError(
+        res,
+        "No se pudo consultar el total de solicitudes pendientes",
+      );
+    }
+    const data: { pending: number } = await res.json();
+    return Number(data.pending) || 0;
+  },
+
+  approve: async (userId: number): Promise<AdminUserItem> => {
+    const res = await fetch(
+      `${getApiBaseUrl()}/api/admin/users/${encodeURIComponent(String(userId))}/approve`,
+      {
+        method: "POST",
+        credentials: "include",
+        headers: buildCsrfHeaders(),
+      },
+    );
+    if (!res.ok) {
+      throw await extractApiError(res, "No se pudo aprobar la solicitud");
+    }
+    return res.json();
+  },
+
+  setStatus: async (
+    userId: number,
+    isActive: boolean,
+  ): Promise<AdminUserItem> => {
+    const res = await fetch(
+      `${getApiBaseUrl()}/api/admin/users/${encodeURIComponent(String(userId))}/status`,
+      {
+        method: "POST",
+        credentials: "include",
+        headers: buildCsrfHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ is_active: isActive }),
+      },
+    );
+    if (!res.ok) {
+      throw await extractApiError(
+        res,
+        "No se pudo actualizar el estado del usuario",
+      );
+    }
+    return res.json();
+  },
+
+  remove: async (userId: number): Promise<void> => {
+    const res = await fetch(
+      `${getApiBaseUrl()}/api/admin/users/${encodeURIComponent(String(userId))}`,
+      {
+        method: "DELETE",
+        credentials: "include",
+        headers: buildCsrfHeaders(),
+      },
+    );
+    if (!res.ok) {
+      throw await extractApiError(res, "No se pudo eliminar el usuario");
     }
   },
 };

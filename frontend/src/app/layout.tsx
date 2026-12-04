@@ -7,6 +7,7 @@ import {
 import { ConditionalNavbar } from "@/navigation/components/ConditionalNavbar";
 import { SearchProvider } from "@/search/components/SearchProvider";
 import { HistoryTracker } from "@/history/components/HistoryTracker";
+import { PrivateAppGuard } from "@/auth/components/PrivateAppGuard";
 import { AuthProvider } from "@/auth/context/AuthProvider";
 import "./globals.css";
 
@@ -48,16 +49,18 @@ export default function RootLayout({
     >
       <body className="bg-(--bg) text-(--text) antialiased">
         <AuthProvider>
-          <SearchProvider>
-            <a href="#main-content" className="skip-link">
-              Saltar al contenido principal
-            </a>
-            <ConditionalNavbar />
-            <HistoryTracker />
-            <main id="main-content" className="flex-1">
-              {children}
-            </main>
-          </SearchProvider>
+          <PrivateAppGuard>
+            <SearchProvider>
+              <a href="#main-content" className="skip-link">
+                Saltar al contenido principal
+              </a>
+              <ConditionalNavbar />
+              <HistoryTracker />
+              <main id="main-content" className="flex-1">
+                {children}
+              </main>
+            </SearchProvider>
+          </PrivateAppGuard>
         </AuthProvider>
       </body>
     </html>
