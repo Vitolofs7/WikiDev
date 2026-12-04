@@ -1,12 +1,17 @@
 import logging
 from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from auth.dependencies import get_current_session, verify_csrf, verify_origin
 from auth.models import User, UserSession
-from auth.roles import ApprovalStatus, UserRole, is_configured_admin
+from auth.roles import (
+    ApprovalStatus,
+    UserRole,
+    find_configured_admin,
+    is_configured_admin,
+)
 from auth.schemas import (
     AuthResponse,
     ChangePasswordRequest,
@@ -51,8 +56,8 @@ def register(
         db.query(User)
         .filter(
             or_(
-                User.email == payload.email,
-                User.username == payload.username,
+                func.lower(User.email) == payload.email.lower(),
+                func.lower(User.username) == payload.username.lower(),
             )
         )
         .first()
@@ -69,6 +74,16 @@ def register(
         )
 
     admin_account = is_configured_admin(payload.username, payload.email)
+    if admin_account and find_configured_admin(db) is not None:
+        log_security_event(
+            "register_conflict",
+            level=logging.WARNING,
+            ip=get_client_ip(request),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="No fue posible completar el registro con los datos proporcionados",
+        )
     user = User(
         username=payload.username,
         email=payload.email,
@@ -141,8 +156,8 @@ def login(
         db.query(User)
         .filter(
             or_(
-                User.email == identifier_lower,
-                User.username == payload.identifier,
+                func.lower(User.email) == identifier_lower,
+                func.lower(User.username) == identifier_lower,
             )
         )
         .first()

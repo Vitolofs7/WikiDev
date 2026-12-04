@@ -796,7 +796,7 @@ def test_pending_registration_and_login_guards(
     assert reg.json()["status"] == "pending"
     assert client.cookies.get("wikidev_session") is None
 
-    # 2. Duplicate registration against pending account -> 409
+    # 2. Duplicate registration against pending account (exact + case-variant) -> 409
     dup = client.post(
         "/api/auth/register",
         json={
@@ -807,6 +807,16 @@ def test_pending_registration_and_login_guards(
     )
     assert dup.status_code == 409
 
+    dup_case_guest = client.post(
+        "/api/auth/register",
+        json={
+            "username": "Guest1",
+            "email": "other2@example.com",
+            "password": "StrongPass!2026",
+        },
+    )
+    assert dup_case_guest.status_code == 409
+
     # 3. Wrong password on pending account -> generic 401 (no state leak)
     bad_pw = client.post(
         "/api/auth/login",
@@ -815,15 +825,18 @@ def test_pending_registration_and_login_guards(
     assert bad_pw.status_code == 401
     assert bad_pw.json()["detail"] == "Credenciales inválidas"
 
-    # 4. Correct password on pending account -> 403 pending message
+    # 4. Correct password on pending account (including case-variant username) -> 403 pending message
     pending_login = client.post(
         "/api/auth/login",
-        json={"identifier": "guest1", "password": "StrongPass!2026"},
+        json={"identifier": "GUEST1", "password": "StrongPass!2026"},
     )
     assert pending_login.status_code == 403
     assert "pendiente" in pending_login.json()["detail"].lower()
 
-    # 5. Configured admin registers -> 201 immediate session + approved
+    # 5. Configured admin registers -> 201 immediate session + approved;
+    #    case-variant username ("Boss") and unused secondary admin identifier both return 409
+    reset_all_rate_limiters()
+    monkeypatch.setattr(config, "ADMIN_EMAIL", "boss-alt@example.com")
     admin_client = _new_client()
     admin_reg = admin_client.post(
         "/api/auth/register",
@@ -837,8 +850,29 @@ def test_pending_registration_and_login_guards(
     assert admin_reg.json()["user"]["role"] == UserRole.ADMIN.value
     assert admin_reg.json()["user"]["approval_status"] == ApprovalStatus.APPROVED.value
 
+    dup_case_boss = _new_client().post(
+        "/api/auth/register",
+        json={
+            "username": "Boss",
+            "email": "attacker@evil.com",
+            "password": "StrongPass!2026",
+        },
+    )
+    assert dup_case_boss.status_code == 409
+
+    dup_second_admin = _new_client().post(
+        "/api/auth/register",
+        json={
+            "username": "intruder",
+            "email": "boss-alt@example.com",
+            "password": "StrongPass!2026",
+        },
+    )
+    assert dup_second_admin.status_code == 409
+
     # 6. sync_admin_role promotes a pending account if configured as admin
     monkeypatch.setattr(config, "ADMIN_USERNAME", "guest1")
+    monkeypatch.setattr(config, "ADMIN_EMAIL", "")
     db = test_env["session_factory"]()
     try:
         sync_admin_role(db)
