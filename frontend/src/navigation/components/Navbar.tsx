@@ -28,11 +28,13 @@ const FOCUS =
 export function Navbar({ compact = false }: NavbarProps) {
   const pathname = usePathname();
   const { open } = useSearchModal();
-  const { user, isAdmin, loading, openAuthModal, logout } = useAuth();
+  const { user, isAdmin, loading, pendingUsersCount, openAuthModal, logout } =
+    useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const isDocsActive = pathname.startsWith("/docs");
   const isNotesActive = pathname.startsWith("/notes");
+  const isAdminActive = pathname.startsWith("/admin");
 
   return (
     <header className="sticky top-0 z-50 border-b border-(--border) bg-(--bg)/92 backdrop-blur-md">
@@ -80,6 +82,34 @@ export function Navbar({ compact = false }: NavbarProps) {
             />
             Notas
           </Link>
+
+          {isAdmin && (
+            <Link
+              href="/admin"
+              aria-current={isAdminActive ? "page" : undefined}
+              className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-[15px] font-medium transition-colors ${FOCUS} ${
+                isAdminActive
+                  ? "bg-(--accent-soft) text-(--text)"
+                  : "text-(--text-muted) hover:bg-(--bg-2) hover:text-(--text)"
+              }`}
+            >
+              <ShieldCheck
+                aria-hidden="true"
+                className={`h-4 w-4 ${isAdminActive ? "text-(--accent-light)" : ""}`}
+              />
+              Admin
+              {pendingUsersCount > 0 && (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-(--warning)/20 px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-(--warning)">
+                  {pendingUsersCount}
+                  <span className="sr-only">
+                    {pendingUsersCount === 1
+                      ? " solicitud pendiente"
+                      : " solicitudes pendientes"}
+                  </span>
+                </span>
+              )}
+            </Link>
+          )}
         </nav>
 
         <div className="ml-auto sm:w-64 md:w-72">
@@ -190,6 +220,34 @@ export function Navbar({ compact = false }: NavbarProps) {
               <StickyNote aria-hidden="true" className="h-4 w-4" />
               Notas
             </Link>
+            {isAdmin && (
+              <Link
+                href="/admin"
+                aria-current={isAdminActive ? "page" : undefined}
+                onClick={() => setMobileMenuOpen(false)}
+                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] font-medium transition-colors ${FOCUS} ${
+                  isAdminActive
+                    ? "bg-(--accent-soft) text-(--text)"
+                    : "text-(--text-secondary) hover:bg-(--bg-3) hover:text-(--text)"
+                }`}
+              >
+                <ShieldCheck
+                  aria-hidden="true"
+                  className={`h-4 w-4 ${isAdminActive ? "text-(--accent-light)" : ""}`}
+                />
+                <span>Admin</span>
+                {pendingUsersCount > 0 && (
+                  <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-(--warning)/20 px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-(--warning)">
+                    {pendingUsersCount}
+                    <span className="sr-only">
+                      {pendingUsersCount === 1
+                        ? " solicitud pendiente"
+                        : " solicitudes pendientes"}
+                    </span>
+                  </span>
+                )}
+              </Link>
+            )}
           </div>
         </nav>
       )}

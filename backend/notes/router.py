@@ -74,6 +74,9 @@ def _remove_file_safely(filename: str) -> None:
         )
 
 
+remove_file_safely = _remove_file_safely
+
+
 def _sanitize_original_name(raw_name: str | None) -> str:
     base = Path(raw_name or "image").name
     cleaned = _CONTROL_RE.sub("", base).strip()

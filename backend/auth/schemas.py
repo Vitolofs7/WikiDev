@@ -1,7 +1,8 @@
 import re
 from datetime import datetime
+from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from auth.roles import UserRole
+from auth.roles import ApprovalStatus, UserRole
 
 _USERNAME_RE = re.compile(r"^[a-zA-Z0-9_-]{3,50}$")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
@@ -73,11 +74,43 @@ class UserOut(BaseModel):
     username: str
     email: str
     role: UserRole
+    is_active: bool = True
+    approval_status: ApprovalStatus = ApprovalStatus.APPROVED
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class AuthResponse(BaseModel):
+    status: Literal["authenticated"] = "authenticated"
     user: UserOut
     csrf_token: str
+
+
+class RegisterPendingResponse(BaseModel):
+    status: Literal["pending"] = "pending"
+    message: str
+
+
+class AdminUserOut(UserOut):
+    notes_count: int
+
+
+class AdminUsersCounts(BaseModel):
+    total: int
+    pending: int
+    active: int
+    disabled: int
+
+
+class AdminUsersListResponse(BaseModel):
+    counts: AdminUsersCounts
+    users: list[AdminUserOut]
+
+
+class AdminPendingCountResponse(BaseModel):
+    pending: int
+
+
+class UserStatusUpdate(BaseModel):
+    is_active: bool

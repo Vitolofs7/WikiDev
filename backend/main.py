@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from auth.admin_router import router as admin_router
 from auth.roles import sync_admin_role
 from auth.router import router as auth_router
 from code_execution.router import router as execution_router
@@ -84,7 +85,7 @@ async def security_headers_and_limits(request: Request, call_next):
         "Permissions-Policy",
         "camera=(), microphone=(), geolocation=()",
     )
-    if request.url.path.startswith("/api/auth"):
+    if request.url.path.startswith(("/api/auth", "/api/admin")):
         response.headers["Cache-Control"] = "no-store"
     if config.IS_PRODUCTION:
         response.headers.setdefault(
@@ -110,6 +111,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 
 app.include_router(auth_router, prefix="/api")
+app.include_router(admin_router, prefix="/api")
 app.include_router(execution_router, prefix="/api")
 app.include_router(notes_router, prefix="/api")
 

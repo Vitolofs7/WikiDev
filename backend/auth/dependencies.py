@@ -3,7 +3,7 @@ import logging
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session, joinedload
 from auth.models import User, UserSession
-from auth.roles import UserRole
+from auth.roles import ApprovalStatus, UserRole
 from auth.security import ensure_utc, hash_session_token, utc_now
 from notes.database import get_db
 from shared import config
@@ -62,6 +62,7 @@ def get_current_session(
         or ensure_utc(session.expires_at) <= now
         or not session.user
         or not session.user.is_active
+        or session.user.approval_status != ApprovalStatus.APPROVED.value
     ):
         raise HTTPException(status_code=401, detail="Sesión inválida o expirada")
 
